@@ -1,0 +1,115 @@
+diff --git a/packages/update/src/archive.rs b/packages/update/src/archive.rs
+index 9ce77aa..0000000 100644
+--- a/packages/update/src/archive.rs
++++ b/packages/update/src/archive.rs
+@@ -12,7 +12,7 @@ use std::io::{self, Read, Write};
+ use std::os::unix::fs::OpenOptionsExt;
+ use std::path::{Path, PathBuf};
+
+-use flate2::read::GzDecoder;
++use flate2::read::MultiGzDecoder;
+
+ use crate::UpdateError;
+ use crate::error::At;
+@@ -107,7 +107,7 @@ fn unpack_into(
+             });
+     }
+-    let mut reader = GzDecoder::new(file.take(ARCHIVE_MAX));
++    let mut reader = MultiGzDecoder::new(file.take(ARCHIVE_MAX));
+     let mut total: u64 = 0;
+     let mut seen: Vec<&str> = Vec::new();
+     loop {
+         let header_block = block(&mut reader)?;
+         if header_block.iter().all(|&b| b == 0) {
++            // A POSIX tar end marker consists of two consecutive zero blocks.
++            let second = block(&mut reader)?;
++            if second.iter().any(|&byte| byte != 0) {
++                return Err(UpdateError::Archive(
++                    "the tar end marker has only one zero block".to_owned(),
++                ));
++            }
+             break;
+         }
+@@ -151,6 +157,22 @@ fn unpack_into(
+             .map_err(|error| UpdateError::Archive(error.to_string()))?;
+     }
++    // Consume the rest of the decompressed stream. This validates the gzip trailer
++    // (including CRC32/ISIZE) and rejects non-zero data after the tar end marker.
++    // MultiGzDecoder also validates any concatenated gzip members instead of silently
++    // stopping after the first member.
++    let mut trailing = [0_u8; BLOCK];
++    loop {
++        let read = reader
++            .read(&mut trailing)
++            .map_err(|error| UpdateError::Archive(error.to_string()))?;
++        if read == 0 {
++            break;
++        }
++        if trailing[..read].iter().any(|&byte| byte != 0) {
++            return Err(UpdateError::Archive(
++                "it has non-zero data after the tar end marker".to_owned(),
++            ));
++        }
++    }
+     if let Some(missing) = MEMBERS.into_iter().find(|member| !seen.contains(member)) {
+         return Err(UpdateError::Archive(format!("it has no {missing}")));
+     }
+diff --git a/packages/update/tests/stage.rs b/packages/update/tests/stage.rs
+index 3013851..0000000 100644
+--- a/packages/update/tests/stage.rs
++++ b/packages/update/tests/stage.rs
+@@ -252,6 +252,44 @@ fn a_damaged_archive_is_refused() {
+     }
+ }
+
++#[test]
++fn the_archive_reader_requires_two_tar_end_blocks() {
++    let dir = TempDir::new("one-tar-end-block");
++    let mut raw = tar(&four(), true);
++    raw.truncate(raw.len() - 512);
++    fs::write(dir.join("one-end-block.tar.gz"), gzip(&raw)).unwrap();
++    let out = dir.join("out");
++    fs::create_dir(&out).unwrap();
++
++    assert!(matches!(
++        archive::unpack(&dir.join("one-end-block.tar.gz"), &out),
++        Err(UpdateError::Archive(_))
++    ));
++    assert_eq!(fs::read_dir(&out).unwrap().count(), 0);
++}
++
++#[test]
++fn the_archive_reader_checks_the_gzip_trailer() {
++    let dir = TempDir::new("bad-gzip-trailer");
++    let mut compressed = gzip(&tar(&four(), true));
++    let last = compressed.len() - 1;
++    compressed[last] ^= 0xff;
++    fs::write(dir.join("bad-trailer.tar.gz"), compressed).unwrap();
++    let out = dir.join("out");
++    fs::create_dir(&out).unwrap();
++
++    assert!(matches!(
++        archive::unpack(&dir.join("bad-trailer.tar.gz"), &out),
++        Err(UpdateError::Archive(_))
++    ));
++    assert_eq!(fs::read_dir(&out).unwrap().count(), 0);
++}
++
++#[test]
++fn the_archive_reader_rejects_nonzero_data_after_the_tar_end_marker() {
++    let dir = TempDir::new("trailing-tar-data");
++    let mut raw = tar(&four(), true);
++    raw.extend_from_slice(&[0x41; 512]);
++    fs::write(dir.join("trailing-data.tar.gz"), gzip(&raw)).unwrap();
++    let out = dir.join("out");
++    fs::create_dir(&out).unwrap();
++
++    assert!(matches!(
++        archive::unpack(&dir.join("trailing-data.tar.gz"), &out),
++        Err(UpdateError::Archive(_))
++    ));
++    assert_eq!(fs::read_dir(&out).unwrap().count(), 0);
++}
++
+ #[test]
+ fn the_staged_binary_must_name_the_release_and_have_no_features() {
