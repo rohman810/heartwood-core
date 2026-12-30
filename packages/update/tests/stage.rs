@@ -408,3 +408,52 @@ fn the_staged_binary_must_name_the_release_and_have_no_features() {
     refused(&good.replace("store_schema: 4\n", ""), "store_schema");
     refused(&format!("{good}release: v0.1.0-testnet.3\n"), "twice");
 }
+#[test]
+fn the_archive_reader_requires_two_tar_end_blocks() {
+    let dir = TempDir::new("one-tar-end-block");
+    let mut raw = tar(&four(), true);
+    raw.truncate(raw.len() - 512);
+    fs::write(dir.join("one-end-block.tar.gz"), gzip(&raw)).unwrap();
+    let out = dir.join("out");
+    fs::create_dir(&out).unwrap();
+
+    assert!(matches!(
+        archive::unpack(&dir.join("one-end-block.tar.gz"), &out),
+        Err(UpdateError::Archive(_))
+    ));
+    assert_eq!(fs::read_dir(&out).unwrap().count(), 0);
+}
+
+#[test]
+fn the_archive_reader_checks_the_gzip_trailer() {
+    let dir = TempDir::new("bad-gzip-trailer");
+    let mut compressed = gzip(&tar(&four(), true));
+    let last = compressed.len() - 1;
+    compressed[last] ^= 0xff;
+    fs::write(dir.join("bad-trailer.tar.gz"), compressed).unwrap();
+    let out = dir.join("out");
+    fs::create_dir(&out).unwrap();
+
+    assert!(matches!(
+        archive::unpack(&dir.join("bad-trailer.tar.gz"), &out),
+        Err(UpdateError::Archive(_))
+    ));
+    assert_eq!(fs::read_dir(&out).unwrap().count(), 0);
+}
+
+#[test]
+fn the_archive_reader_rejects_nonzero_data_after_the_tar_end_marker() {
+    let dir = TempDir::new("trailing-tar-data");
+    let mut raw = tar(&four(), true);
+    raw.extend_from_slice(&[0x41; 512]);
+    fs::write(dir.join("trailing-data.tar.gz"), gzip(&raw)).unwrap();
+    let out = dir.join("out");
+    fs::create_dir(&out).unwrap();
+
+    assert!(matches!(
+        archive::unpack(&dir.join("trailing-data.tar.gz"), &out),
+        Err(UpdateError::Archive(_))
+    ));
+    assert_eq!(fs::read_dir(&out).unwrap().count(), 0);
+}
+
