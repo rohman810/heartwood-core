@@ -506,12 +506,12 @@ mod tests {
                 "finality.roundsBySlot": true,
                 "finality.fieldsFrom": true,
                 "finality.rulesFrom": true,
-                "finality.electionCheckRounds": 2,
-                "finality.stallAlertRounds": 3,
-                "finality.stallPauseRounds": 4,
-                "finality.jailElectionChecks": 5,
-                "finality.withheldRounds": 6,
-                "finality.inactivityRounds": 7
+                "finality.electionCheckRounds": 3,
+                "finality.stallAlertRounds": 4,
+                "finality.stallPauseRounds": 24,
+                "finality.jailElectionChecks": 68,
+                "finality.withheldRounds": 128,
+                "finality.inactivityRounds": 24
             }]})
             .to_string(),
             Hrp::Tice,
@@ -522,12 +522,12 @@ mod tests {
             ("finality.roundsBySlot", json!(true)),
             ("finality.fieldsFrom", json!(true)),
             ("finality.rulesFrom", json!(true)),
-            ("finality.electionCheckRounds", json!(2)),
-            ("finality.stallAlertRounds", json!(3)),
-            ("finality.stallPauseRounds", json!(4)),
-            ("finality.jailElectionChecks", json!(5)),
-            ("finality.withheldRounds", json!(6)),
-            ("finality.inactivityRounds", json!(7)),
+            ("finality.electionCheckRounds", json!(3)),
+            ("finality.stallAlertRounds", json!(4)),
+            ("finality.stallPauseRounds", json!(24)),
+            ("finality.jailElectionChecks", json!(68)),
+            ("finality.withheldRounds", json!(128)),
+            ("finality.inactivityRounds", json!(24)),
         ] {
             assert_eq!(shown.get(key), Some(&value), "{key}");
         }
