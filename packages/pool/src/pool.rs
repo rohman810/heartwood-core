@@ -1155,11 +1155,32 @@ impl Pool {
         let mut changes = Changes::default();
         for (sender, mut reverted) in by_sender {
             reverted.retain(|transaction| {
-                !self.index.contains(&transaction.id())
-                    && claim_holder(&transaction.unsigned().operation).is_none_or(|holder| {
-                        self.index.queue_len(&holder) == 0
-                            && self.index.claim_for(&holder).is_none()
+                if self.index.contains(&transaction.id())
+                    || claim_holder(&transaction.unsigned().operation).is_some_and(|holder| {
+                        self.index.queue_len(&holder) != 0
+                            || self.index.claim_for(&holder).is_some()
                     })
+                {
+                    return false;
+                }
+                // A reverted swap must not overwrite a maker's reservation held by a different
+                // pending transaction. Index::insert releases the maker's reservation before
+                // trying to reserve it, so admitting here without this check would leave the
+                // existing swap in the pool but silently remove its reservation.
+                if let (Some(maker), Some(offer)) = (
+                    maker_of(&transaction.unsigned().operation),
+                    offer_id_of(&transaction.unsigned().operation),
+                ) {
+                    return matches!(
+                        self.index.reservation().judge_swap(
+                            &maker,
+                            &offer,
+                            transaction.unsigned().fee,
+                        ),
+                        SwapVerdict::Free
+                    );
+                }
+                true
             });
             // A nonce the confirmed state has used is done with, as in a clean-up: what the sender
             // holds after it does not depend on it and stays.
