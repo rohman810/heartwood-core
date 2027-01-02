@@ -493,4 +493,43 @@ mod tests {
         assert_eq!(shown(5)["finality.roundsBySlot"], json!(false));
         assert_eq!(shown(9)["finality.roundsBySlot"], json!(true));
     }
+
+    /// Every finality consensus setting in force is present in the milestone object, using the
+    /// spelling and value type from milestones.json.
+    #[test]
+    fn all_finality_consensus_settings_are_in_the_milestone_values() {
+        let loaded = Milestones::load(
+            &json!({"milestones": [{
+                "height": 1,
+                "activeValidators": 1,
+                "blockTime": 8,
+                "finality.roundsBySlot": true,
+                "finality.fieldsFrom": true,
+                "finality.rulesFrom": true,
+                "finality.electionCheckRounds": 2,
+                "finality.stallAlertRounds": 3,
+                "finality.stallPauseRounds": 4,
+                "finality.jailElectionChecks": 5,
+                "finality.withheldRounds": 6,
+                "finality.inactivityRounds": 7
+            }]})
+            .to_string(),
+            Hrp::Tice,
+        )
+        .expect("loads");
+        let shown = milestone_values(loaded.at(1), Hrp::Tice);
+        for (key, value) in [
+            ("finality.roundsBySlot", json!(true)),
+            ("finality.fieldsFrom", json!(true)),
+            ("finality.rulesFrom", json!(true)),
+            ("finality.electionCheckRounds", json!(2)),
+            ("finality.stallAlertRounds", json!(3)),
+            ("finality.stallPauseRounds", json!(4)),
+            ("finality.jailElectionChecks", json!(5)),
+            ("finality.withheldRounds", json!(6)),
+            ("finality.inactivityRounds", json!(7)),
+        ] {
+            assert_eq!(shown.get(key), Some(&value), "{key}");
+        }
+    }
 }
