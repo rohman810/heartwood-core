@@ -728,6 +728,46 @@ mod tests {
     }
 
     #[test]
+    fn disabled_api_and_indexer_servers_warn_about_invalid_options() {
+        let api = json!({
+            "server": {"http": {"enabled": false, "port": 70000}, "https": {"enabled": true}},
+            "plugins": {"trustedProxies": ["not-an-ip"]},
+            "options": {"edge": {"maxInFlight": 0}},
+        });
+        let warnings = server_off_warnings(API, &api);
+        for key in [
+            "server.http.port",
+            "server.https.enabled",
+            "plugins.trustedProxies",
+            "options.edge.maxInFlight",
+        ] {
+            assert!(
+                warnings.iter().any(|warning| warning.contains(key)),
+                "no warning for {key}: {warnings:?}"
+            );
+        }
+
+        let indexer = json!({
+            "server": {"http": {"enabled": false, "port": 70000}},
+            "options": {
+                "edge": {"maxInFlight": 0},
+                "clients": {"trustedProxies": ["not-an-ip"]},
+            },
+        });
+        let warnings = server_off_warnings(INDEXER, &indexer);
+        for key in [
+            "server.http.port",
+            "options.edge.maxInFlight",
+            "options.clients.trustedProxies",
+        ] {
+            assert!(
+                warnings.iter().any(|warning| warning.contains(key)),
+                "no warning for {key}: {warnings:?}"
+            );
+        }
+    }
+
+    #[test]
     fn the_edge_limits_and_the_other_api_options_are_read_and_checked() {
         let options = json!({
             "server": {"http": {"port": 4003}},
