@@ -960,6 +960,36 @@ fn swap_at(
 }
 
 #[test]
+fn readding_a_swap_does_not_steal_another_pending_swaps_maker_reservation() {
+    let mut world = world();
+    let (maker, reverted_taker, held_taker, replacement_taker) =
+        (Actor::new(), Actor::new(), Actor::new(), Actor::new());
+    let asset = create_asset(&mut world, &maker, &[]);
+    for taker in [&reverted_taker, &held_taker, &replacement_taker] {
+        world.fund(taker.address, 100 * ONE_ROOT);
+    }
+    let offer = offer(&maker, asset, ONE_ROOT, world.nonce(maker.address));
+    let reverted = swap_by(&world, &reverted_taker, &maker, &offer, 0);
+    let held = swap_by(&world, &held_taker, &maker, &offer, 0);
+    let higher = swap_by(&world, &replacement_taker, &maker, &offer, 1_000);
+    let dir = TempDir::new("ac-pool-readd-reservation");
+    let mut pool = pool_in(&dir, |_| {});
+    let mut ctx = context(&mut world, CLOCK, None, Some(10), Pause::Free);
+
+    assert!(post_in(&mut pool, &mut ctx, &held).is_ok());
+    let changes = pool.readd(&[entry(&reverted)], &mut ctx).expect("re-add");
+    assert!(changes.added.is_empty());
+    assert!(pool.contains(&held.id()));
+    assert!(!pool.contains(&reverted.id()));
+
+    // The held swap still owns the reservation and can be replaced by a higher-fee swap.
+    let result = pool.add_batch(&[entry(&higher)], &mut ctx).expect("higher fee");
+    assert_eq!(result.accepted, vec![higher.id()]);
+    assert_eq!(result.evicted, vec![held.id()]);
+    assert!(!pool.contains(&held.id()) && pool.contains(&higher.id()));
+}
+
+#[test]
 fn a_swap_behind_another_transaction_of_its_taker_neither_reserves_nor_replaces() {
     let mut world = world();
     let (maker, t1, t2, t3) = (Actor::new(), Actor::new(), Actor::new(), Actor::new());
