@@ -199,6 +199,26 @@ pub fn milestone_values(params: &Params, hrp: heartwood_primitives::Hrp) -> Valu
         }
     }
     for (key, value) in [
+        ("finality.fieldsFrom", params.fields_from),
+        ("finality.rulesFrom", params.rules_from),
+    ] {
+        if let Some(value) = value {
+            out.insert(key.into(), json!(value));
+        }
+    }
+    for (key, value) in [
+        ("finality.electionCheckRounds", params.election_check_rounds),
+        ("finality.stallAlertRounds", params.stall_alert_rounds),
+        ("finality.stallPauseRounds", params.stall_pause_rounds),
+        ("finality.jailElectionChecks", params.jail_election_checks),
+        ("finality.withheldRounds", params.withheld_rounds),
+        ("finality.inactivityRounds", params.inactivity_rounds),
+    ] {
+        if let Some(value) = value {
+            out.insert(key.into(), json!(value));
+        }
+    }
+    for (key, value) in [
         ("timeLocks.maxEntries", params.time_locks_max_entries),
         (
             "timeLocks.minEntryWholeUnits",
